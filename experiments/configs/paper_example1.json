@@ -1,0 +1,38 @@
+{
+  "case_id": 4,
+  "final_time": 3.141592653589793,
+  "coefficient": 0,
+  "seed": 1,
+  "parameters": {},
+  "sketching": {
+    "sketched_row_count": 10000,
+    "source_rows_per_sketched_row": 8
+  },
+  "stages": {
+    "adaptive": true,
+    "growth": true,
+    "growth_layers": 2
+  },
+  "growth": {
+    "third_layer_neurons": 1000,
+    "third_layer_random_range": 5
+  },
+  "plot_filter": {
+    "minimum_component_area_ratio": 0.50
+  },
+  "error_plot": {
+    "time_samples": 51,
+    "spatial_samples": 51,
+    "level_samples": 101,
+    "evaluation_chunk_size": 5000
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "eps",
+    "figure_prefix": "example1_case4",
+    "figure_dir": "figures/generated/example1_case4",
+    "result_dir": "results/example1_case4"
+  }
+}

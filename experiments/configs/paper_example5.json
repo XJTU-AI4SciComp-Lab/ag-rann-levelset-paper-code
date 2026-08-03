@@ -1,0 +1,32 @@
+{
+  "final_time": 1,
+  "seed": 1,
+  "parameters": {},
+  "sketching": {
+    "sketched_row_count": 40000,
+    "source_rows_per_sketched_row": 16
+  },
+  "zero_level": {
+    "grid_size": 40,
+    "iterations": 10,
+    "evaluation_chunk_size": 1000
+  },
+  "stages": {
+    "adaptive": true
+  },
+  "error_plot": {
+    "time_samples": 21,
+    "spatial_samples": 51,
+    "level_samples": 101,
+    "evaluation_chunk_size": 5000
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "eps",
+    "figure_prefix": "example5",
+    "figure_dir": "figures/generated/example5",
+    "result_dir": "results/example5"
+  }
+}

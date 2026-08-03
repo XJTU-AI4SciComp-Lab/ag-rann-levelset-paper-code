@@ -1,0 +1,38 @@
+{
+  "case_id": 4,
+  "final_time": 3.141592653589793,
+  "coefficient": 0,
+  "seed": 1,
+  "parameters": {
+    "num_interior": [12, 12, 12],
+    "num_boundary": 300,
+    "num_neurons": 150,
+    "plot_grid_size": 21,
+    "growth_neurons": 50
+  },
+  "sketching": {
+    "sketched_row_count": 400,
+    "source_rows_per_sketched_row": 8
+  },
+  "stages": {
+    "adaptive": true,
+    "growth": true,
+    "growth_layers": 2
+  },
+  "growth": {
+    "third_layer_neurons": 30,
+    "third_layer_random_range": 5
+  },
+  "plot_filter": {
+    "minimum_component_area_ratio": 0.50
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "png",
+    "figure_prefix": "example1_quick",
+    "figure_dir": "figures/generated/example1_quick",
+    "result_dir": "results/example1_quick"
+  }
+}

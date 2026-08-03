@@ -1,0 +1,36 @@
+{
+  "case_id": 2,
+  "final_time": 0.5,
+  "seed": 1,
+  "evaluation_chunk_size": 5000,
+  "parameters": {
+    "num_interior": 2000,
+    "num_boundary": 400,
+    "num_neurons": 200,
+    "plot_grid_size": 11
+  },
+  "sketching": {
+    "sketched_row_count": 400,
+    "source_rows_per_sketched_row": 8
+  },
+  "plot_filter": {
+    "minimum_component_area_ratio": 0.50
+  },
+  "stages": {
+    "adaptive": true
+  },
+  "growth": {
+    "layer_count": 3,
+    "neurons_per_layer": [20, 20],
+    "zero_level_iterations": 2
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "png",
+    "figure_prefix": "example2_quick",
+    "figure_dir": "figures/generated/example2_quick",
+    "result_dir": "results/example2_quick"
+  }
+}

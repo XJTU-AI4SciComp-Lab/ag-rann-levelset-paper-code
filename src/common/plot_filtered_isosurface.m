@@ -1,0 +1,46 @@
+function diagnostics = plot_filtered_isosurface( ...
+    x_grid, y_grid, level_grid, values, isovalue, ...
+    minimum_area_ratio, area_evaluation_bounds, display_bounds)
+%PLOT_FILTERED_ISOSURFACE Plot an isosurface without tiny isolated pieces.
+
+if nargin < 7
+    area_evaluation_bounds = [];
+end
+if nargin < 8
+    display_bounds = area_evaluation_bounds;
+end
+
+% Let ISOSURFACE create the patch first so its original color, lighting,
+% normals, and light-source style are retained exactly.
+isosurface(x_grid, y_grid, level_grid, values, isovalue);
+surface_handles = findobj(gca, Type="Patch");
+if isempty(surface_handles)
+    diagnostics = struct( ...
+        "component_count", 0, ...
+        "retained_component_count", 0, ...
+        "component_areas", zeros(0, 1), ...
+        "minimum_area_ratio", minimum_area_ratio, ...
+        "area_evaluation_bounds", area_evaluation_bounds, ...
+        "display_bounds", display_bounds);
+    warning("agrann:EmptyFilteredIsosurface", ...
+        "ISOSURFACE did not create a triangle mesh.");
+    return
+end
+surface_handle = surface_handles(1);
+surface_mesh = struct( ...
+    "faces", surface_handle.Faces, ...
+    "vertices", surface_handle.Vertices);
+[surface_mesh, diagnostics] = filter_isosurface_components( ...
+    surface_mesh, minimum_area_ratio, area_evaluation_bounds, ...
+    display_bounds);
+if isempty(surface_mesh.faces)
+    delete(surface_handle);
+    warning("agrann:EmptyFilteredIsosurface", ...
+        "No isosurface triangles remain after component filtering.");
+    return
+end
+
+surface_handle.Faces = surface_mesh.faces;
+surface_handle.Vertices = surface_mesh.vertices;
+isonormals(x_grid, y_grid, level_grid, values, surface_handle);
+end

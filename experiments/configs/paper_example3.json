@@ -1,0 +1,33 @@
+{
+  "case_id": 4,
+  "final_time": 6.283185307179586,
+  "mid_time": 3.141592653589793,
+  "seed": 1,
+  "evaluation_chunk_size": 1000,
+  "parameters": {},
+  "sketching": {
+    "sketched_row_count": 5000,
+    "source_rows_per_sketched_row": 8
+  },
+  "plot_filter": {
+    "minimum_component_area_ratio": 0.5
+  },
+  "stages": {
+    "adaptive": true
+  },
+  "error_plot": {
+    "time_samples": 51,
+    "spatial_samples": 51,
+    "level_samples": 101,
+    "evaluation_chunk_size": 5000
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "eps",
+    "figure_prefix": "example3_case4",
+    "figure_dir": "figures/generated/example3_case4",
+    "result_dir": "results/example3_case4"
+  }
+}

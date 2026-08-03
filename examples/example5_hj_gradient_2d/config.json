@@ -1,0 +1,24 @@
+{
+  "final_time": 1,
+  "seed": 1,
+  "parameters": {
+    "num_interior": 2000,
+    "num_boundary": 300,
+    "num_neurons": 150,
+    "plot_grid_size": 5
+  },
+  "zero_level": {
+    "grid_size": 8,
+    "iterations": 2,
+    "evaluation_chunk_size": 1000
+  },
+  "stages": {
+    "adaptive": true
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": false,
+    "save_metadata": true,
+    "result_dir": "results/example5_quick"
+  }
+}
