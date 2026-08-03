@@ -1,50 +1,31 @@
-# Python cache
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-.pytest_cache/
-.mypy_cache/
-.ipynb_checkpoints/
+# MATLAB generated files
+*.asv
+*.autosave
+*.m~
+slprj/
+codegen/
 
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
+# Generated numerical results
+results/*/
+!results/README.md
 
-# Build files
-build/
-dist/
-*.egg-info/
+# Generated figures; retained paper figures remain tracked
+figures/generated/
 
-# OS files
-.DS_Store
-Thumbs.db
+# Generated outputs from the independent Example 4 Eulerian baseline
+traditional_methods/**/figures/generated/
+traditional_methods/**/results/
 
-# IDE files
-.vscode/
-.idea/
-
-# Logs
+# Large/intermediate MATLAB data
+*.mat
+!tests/reference/*.mat
+*.fig
+*.mex*
 *.log
 
-# Temporary files
-tmp/
-temp/
-
-# Large generated outputs
-results/*.npy
-results/*.npz
-results/*.mat
-results/*.h5
-results/*.hdf5
-results/*.pkl
-
-# Large data files
-data/*.npy
-data/*.npz
-data/*.mat
-data/*.h5
-data/*.hdf5
-data/*.pkl
+# OS/editor caches
+.DS_Store
+Thumbs.db
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
