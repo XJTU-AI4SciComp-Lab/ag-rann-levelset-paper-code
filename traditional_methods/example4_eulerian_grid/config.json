@@ -1,0 +1,20 @@
+{
+  "case_id": 1,
+  "spatial_grid_size": 64,
+  "solution_grid_size": 64,
+  "momentum_grid_size": 64,
+  "reference_grid_size": 1001,
+  "error_time_samples": 51,
+  "intersection_residual_tolerance": 1e-8,
+  "cfl": 0.75,
+  "output": {
+    "show_figures": false,
+    "close_figures": true,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "eps",
+    "figure_prefix": "example4_case1_eulerian_grid",
+    "figure_dir": "figures/generated/case1",
+    "result_dir": "results/case1"
+  }
+}
