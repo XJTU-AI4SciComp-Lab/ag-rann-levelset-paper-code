@@ -21,10 +21,9 @@ error_times = linspace(0, problem.final_time, config.error_time_samples);
 target_times = unique([snapshot_times, error_times]);
 
 wall_timer = tic;
-solve_timer = tic;
 [numerical_sets, diagnostics] = solve_level_sets( ...
     config, problem, target_times);
-solve_seconds = toc(solve_timer);
+solve_seconds = diagnostics.setup_seconds + diagnostics.step_seconds;
 
 reference_sets = cell(size(target_times));
 for index = 1:numel(target_times)
@@ -32,28 +31,39 @@ for index = 1:numel(target_times)
         target_times(index), config.reference_grid_size, problem);
 end
 
-snapshot_indices = arrayfun( ...
-    @(time) find(abs(target_times - time) <= 10 * eps(max(1, time)), ...
-    1, "first"), snapshot_times);
-for index = 1:numel(snapshot_indices)
-    exact = reference_sets{snapshot_indices(index)};
-    numerical = numerical_sets{snapshot_indices(index)};
-    plot_snapshot(exact, numerical, 3, problem);
-end
-for index = 1:numel(snapshot_indices)
-    exact = reference_sets{snapshot_indices(index)};
-    numerical = numerical_sets{snapshot_indices(index)};
-    plot_snapshot(exact, numerical, 4, problem);
+draw_plots = config.output.save_figures || config.output.show_figures;
+if draw_plots
+    snapshot_indices = arrayfun( ...
+        @(time) find(abs(target_times - time) <= 10 * eps(max(1, time)), ...
+        1, "first"), snapshot_times);
+    for index = 1:numel(snapshot_indices)
+        exact = reference_sets{snapshot_indices(index)};
+        numerical = numerical_sets{snapshot_indices(index)};
+        plot_snapshot(exact, numerical, 3, problem);
+    end
+    for index = 1:numel(snapshot_indices)
+        exact = reference_sets{snapshot_indices(index)};
+        numerical = numerical_sets{snapshot_indices(index)};
+        plot_snapshot(exact, numerical, 4, problem);
+    end
 end
 
-exact_spacetime = vertcat(reference_sets{:});
+% Keep snapshot curves on the plotting grid. The error is evaluated on
+% Table 4's fixed reference samples for every Eulerian resolution.
+[exact_spacetime, scale, x0_range] = example4_error_reference(config.case_id);
+assert(isequal(scale, [problem.final_time, diff(problem.display_x), ...
+    diff(problem.display_z), diff(problem.display_p)]));
+problem.error_reference_x0 = x0_range;
+problem.error_reference_count = size(exact_spacetime,1);
 numerical_spacetime = vertcat(numerical_sets{:});
-plot_spacetime(numerical_spacetime, 3, problem);
-plot_spacetime(numerical_spacetime, 4, problem);
 pointwise_error = normalized_distance( ...
     exact_spacetime, numerical_spacetime, problem);
-plot_error(exact_spacetime, pointwise_error, 3, problem);
-plot_error(exact_spacetime, pointwise_error, 4, problem);
+if draw_plots
+    plot_spacetime(numerical_spacetime, 3, problem);
+    plot_spacetime(numerical_spacetime, 4, problem);
+    plot_error(exact_spacetime, pointwise_error, 3, problem);
+    plot_error(exact_spacetime, pointwise_error, 4, problem);
+end
 maximum_error = max(pointwise_error);
 wall_seconds = toc(wall_timer);
 
@@ -78,6 +88,8 @@ result = struct( ...
     "problem", problem, ...
     "target_times", target_times, ...
     "reference_manifolds", {reference_sets}, ...
+    "error_reference_points", exact_spacetime, ...
+    "error_scale", scale, ...
     "numerical_manifolds", {numerical_sets}, ...
     "pointwise_error", pointwise_error, ...
     "maximum_error", maximum_error, ...
@@ -90,6 +102,7 @@ clear visibility_cleanup
 end
 
 function [sets, diagnostics] = solve_level_sets(config, problem, target_times)
+setup_timer = tic;
 nx = config.spatial_grid_size;
 nz = config.solution_grid_size;
 np = config.momentum_grid_size;
@@ -134,12 +147,15 @@ system_z = decomposition(implicit_upwind_matrix( ...
 system_p = decomposition(implicit_upwind_matrix( ...
     speed_field_p, grid_size, 3, dp, dt, false), "lu");
 
+setup_seconds = toc(setup_timer);
+step_seconds = 0;
 sets = cell(size(target_times));
-sets{1} = extract_common_zero_set( ...
+sets{1} = refined_eulerian_zero_set( ...
     fields, target_times(1), x, z, p, config, problem);
 time = target_times(1);
 time_steps = 0;
 for target_index = 2:numel(target_times)
+    step_timer = tic;
     target = target_times(target_index);
     while time < target - 10 * eps(max(1, target))
         step_size = min(dt, target - time);
@@ -164,10 +180,13 @@ for target_index = 2:numel(target_times)
         time_steps = time_steps + 1;
     end
     time = target;
-    sets{target_index} = extract_common_zero_set( ...
+    step_seconds = step_seconds + toc(step_timer);
+    sets{target_index} = refined_eulerian_zero_set( ...
         fields, target, x, z, p, config, problem);
 end
 diagnostics = struct( ...
+    "setup_seconds", setup_seconds, ...
+    "step_seconds", step_seconds, ...
     "spatial_spacing", dx, ...
     "solution_spacing", dz, ...
     "momentum_spacing", dp, ...
@@ -212,210 +231,6 @@ matrix = spdiags(1 + active .* weight, 0, ...
 matrix = matrix + sparse( ...
     indices(active), neighbor(active), -weight(active), ...
     point_count, point_count);
-end
-
-function points = extract_common_zero_set( ...
-    fields, time, x, z, p, config, problem)
-nx = numel(x);
-dz = z(2) - z(1);
-dp = p(2) - p(1);
-parts = cell(nx, 1);
-for x_index = 1:nx
-    first = squeeze(fields(x_index, :, :, 1));
-    second = squeeze(fields(x_index, :, :, 2));
-    cell_roots = intersect_bilinear_zero_contours( ...
-        first, second, config.intersection_residual_tolerance);
-    if isempty(cell_roots)
-        continue
-    end
-    i = cell_roots(:, 1);
-    j = cell_roots(:, 2);
-    alpha = cell_roots(:, 3);
-    beta = cell_roots(:, 4);
-    solution_value = z(i).' + alpha .* dz;
-    momentum = p(j).' + beta .* dp;
-    parts{x_index} = [ ...
-        time .* ones(size(solution_value)), ...
-        x(x_index) .* ones(size(solution_value)), ...
-        solution_value, momentum];
-end
-points = vertcat(parts{:});
-points = restrict_to_display(points, problem);
-if isempty(points)
-    points = recover_graph_common_zero_set( ...
-        fields, time, x, z, p, ...
-        config.intersection_residual_tolerance, problem);
-end
-if isempty(points)
-    error("traditional:EmptyCommonZeroSet", ...
-        "No displayed common numerical zero set was found at t=%g.", time);
-end
-end
-
-function points = recover_graph_common_zero_set( ...
-    fields, time, x, z, p, tolerance, problem)
-% Recover a graph-type common zero set without restricting x to grid slices.
-%
-% The second level-set function represents p-S_x and is independent of z
-% for this problem. Its zero contour is therefore first interpolated in the
-% continuous (x,p) plane. For every contour point, the zero of the first
-% level-set function is then recovered along z by linear interpolation.
-% This also captures a vertical contour lying between two x-grid slices.
-middle_z_index = round((numel(z) + 1) / 2);
-gradient_field = squeeze(fields(:, middle_z_index, :, 2));
-contour_data = contourc(x, p, gradient_field.', [0, 0]);
-solution_field = fields(:, :, :, 1);
-solution_interpolant = griddedInterpolant( ...
-    {x, z, p}, solution_field, "linear", "none");
-
-parts = cell(0, 1);
-cursor = 1;
-while cursor < size(contour_data, 2)
-    point_count = contour_data(2, cursor);
-    curve = contour_data(:, cursor + (1:point_count)).';
-    for point_index = 1:point_count
-        x_value = curve(point_index, 1);
-        p_value = curve(point_index, 2);
-        values = solution_interpolant( ...
-            x_value .* ones(size(z)), z, p_value .* ones(size(z)));
-        roots = zero_crossings_on_axis(values, z, tolerance);
-        if ~isempty(roots)
-            parts{end + 1, 1} = [ ... %#ok<AGROW>
-                time .* ones(numel(roots), 1), ...
-                x_value .* ones(numel(roots), 1), ...
-                roots(:), p_value .* ones(numel(roots), 1)];
-        end
-    end
-    cursor = cursor + point_count + 1;
-end
-points = vertcat(parts{:});
-points = restrict_to_display(points, problem);
-end
-
-function roots = zero_crossings_on_axis(values, axis_values, tolerance)
-values = values(:);
-axis_values = axis_values(:);
-scale = max(1, max(abs(values), [], "omitnan"));
-near_zero = abs(values) <= tolerance .* scale;
-roots = axis_values(near_zero & isfinite(values));
-for index = 1:numel(values) - 1
-    left = values(index);
-    right = values(index + 1);
-    if ~isfinite(left) || ~isfinite(right) || ...
-            near_zero(index) || near_zero(index + 1) || ...
-            left .* right > 0
-        continue
-    end
-    fraction = -left ./ (right - left);
-    roots(end + 1, 1) = axis_values(index) + ... %#ok<AGROW>
-        fraction .* (axis_values(index + 1) - axis_values(index));
-end
-if ~isempty(roots)
-    roots = uniquetol(roots, max(1e-12, tolerance));
-end
-end
-
-function coordinates = intersect_bilinear_zero_contours(first, second, tolerance)
-f00 = first(1:end - 1, 1:end - 1);
-f10 = first(2:end, 1:end - 1);
-f01 = first(1:end - 1, 2:end);
-f11 = first(2:end, 2:end);
-g00 = second(1:end - 1, 1:end - 1);
-g10 = second(2:end, 1:end - 1);
-g01 = second(1:end - 1, 2:end);
-g11 = second(2:end, 2:end);
-first_crosses = min(cat(3, f00, f10, f01, f11), [], 3) <= 0 & ...
-    max(cat(3, f00, f10, f01, f11), [], 3) >= 0;
-second_crosses = min(cat(3, g00, g10, g01, g11), [], 3) <= 0 & ...
-    max(cat(3, g00, g10, g01, g11), [], 3) >= 0;
-[cell_i, cell_j] = find(first_crosses & second_crosses);
-parts = cell(numel(cell_i), 1);
-for index = 1:numel(cell_i)
-    i = cell_i(index);
-    j = cell_j(index);
-    f = bilinear_coefficients( ...
-        f00(i, j), f10(i, j), f01(i, j), f11(i, j));
-    g = bilinear_coefficients( ...
-        g00(i, j), g10(i, j), g01(i, j), g11(i, j));
-    roots = solve_bilinear_pair(f, g, tolerance);
-    if ~isempty(roots)
-        parts{index} = [ ...
-            i .* ones(size(roots, 1), 1), ...
-            j .* ones(size(roots, 1), 1), roots];
-    end
-end
-coordinates = vertcat(parts{:});
-end
-
-function coefficients = bilinear_coefficients(f00, f10, f01, f11)
-coefficients = [f00, f10 - f00, f01 - f00, ...
-    f11 - f10 - f01 + f00];
-end
-
-function roots_in_cell = solve_bilinear_pair(f, g, tolerance)
-A = f(1); B = f(2); C = f(3); D = f(4);
-E = g(1); F = g(2); G = g(3); H = g(4);
-q = [F * D - H * B, ...
-    E * D + F * C - G * B - H * A, E * C - G * A];
-scale = max([1, abs(f), abs(g)]);
-algebra_tolerance = tolerance .* scale .^ 2;
-if all(abs(q) <= algebra_tolerance)
-    roots_in_cell = zeros(0, 2);
-    return
-elseif abs(q(1)) <= algebra_tolerance
-    if abs(q(2)) <= algebra_tolerance
-        roots_in_cell = zeros(0, 2);
-        return
-    end
-    candidates = -q(3) ./ q(2);
-else
-    discriminant = q(2) .^ 2 - 4 .* q(1) .* q(3);
-    if discriminant < -algebra_tolerance
-        roots_in_cell = zeros(0, 2);
-        return
-    end
-    discriminant = max(0, discriminant);
-    candidates = [ ...
-        (-q(2) + sqrt(discriminant)) ./ (2 .* q(1)); ...
-        (-q(2) - sqrt(discriminant)) ./ (2 .* q(1))];
-end
-
-roots_in_cell = zeros(0, 2);
-for alpha = candidates(:).'
-    if alpha < -tolerance || alpha > 1 + tolerance
-        continue
-    end
-    denominator_f = C + D .* alpha;
-    denominator_g = G + H .* alpha;
-    if abs(denominator_f) >= abs(denominator_g) && ...
-            abs(denominator_f) > tolerance .* scale
-        beta = -(A + B .* alpha) ./ denominator_f;
-    elseif abs(denominator_g) > tolerance .* scale
-        beta = -(E + F .* alpha) ./ denominator_g;
-    else
-        continue
-    end
-    if beta < -tolerance || beta > 1 + tolerance
-        continue
-    end
-    alpha = min(1, max(0, alpha));
-    beta = min(1, max(0, beta));
-    residual = max(abs([ ...
-        evaluate_bilinear(f, alpha, beta), ...
-        evaluate_bilinear(g, alpha, beta)]));
-    if residual <= 20 .* tolerance .* scale
-        roots_in_cell(end + 1, :) = [alpha, beta]; %#ok<AGROW>
-    end
-end
-if ~isempty(roots_in_cell)
-    roots_in_cell = uniquetol( ...
-        roots_in_cell, max(1e-12, tolerance), ByRows=true);
-end
-end
-
-function value = evaluate_bilinear(coefficients, alpha, beta)
-value = coefficients(1) + coefficients(2) .* alpha + ...
-    coefficients(3) .* beta + coefficients(4) .* alpha .* beta;
 end
 
 function points = reference_manifold(time, count, problem)

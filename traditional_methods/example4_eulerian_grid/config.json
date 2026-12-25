@@ -4,7 +4,7 @@
   "solution_grid_size": 64,
   "momentum_grid_size": 64,
   "reference_grid_size": 1001,
-  "error_time_samples": 51,
+  "error_time_samples": 64,
   "intersection_residual_tolerance": 1e-8,
   "cfl": 0.75,
   "output": {

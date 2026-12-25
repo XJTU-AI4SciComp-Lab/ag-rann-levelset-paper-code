@@ -25,6 +25,13 @@ if ~config.output.show_figures
     set(groot, "defaultFigureVisible", "off");
 end
 
+% Match the thread limits of the paper runs and restore the user's
+% original setting even if a solve or figure export fails.
+if isfield(config, "fit_threads")
+    validateattributes(config.fit_threads, {'numeric'}, {'integer','scalar','positive'});
+    prior_threads = maxNumCompThreads(config.fit_threads);
+    thread_cleanup = onCleanup(@() maxNumCompThreads(prior_threads));
+end
 solver_name = solver_for_problem(problem_name);
 run_timer = tic;
 Pr = feval(solver_name, config);
@@ -35,10 +42,7 @@ if ~isfield(Pr, "timing") || ...
         "Solver %s did not record plot-free solve timing.", solver_name);
 end
 solve_seconds = Pr.timing.total_solve_seconds;
-[maximum_error, maximum_error_stage] = ...
-    final_maximum_normalized_manifold_error(Pr);
-Pr.maximum_normalized_manifold_error = maximum_error;
-Pr.maximum_normalized_manifold_error_stage = maximum_error_stage;
+Pr = summarize_manifold_error(problem_name, Pr);
 
 figure_files = strings(0, 1);
 if config.output.save_figures
@@ -58,27 +62,15 @@ result = struct( ...
     "elapsed_seconds", solve_seconds, ...
     "solve_seconds", solve_seconds, ...
     "wall_elapsed_seconds", wall_elapsed_seconds, ...
-    "maximum_normalized_manifold_error", maximum_error, ...
-    "maximum_normalized_manifold_error_stage", maximum_error_stage, ...
+    "maximum_normalized_manifold_error", Pr.maximum_normalized_manifold_error, ...
+    "maximum_normalized_manifold_error_stage", Pr.maximum_normalized_manifold_error_stage, ...
     "figure_files", figure_files);
+if isfield(Pr, "maximum_normalized_manifold_error_time")
+    result.maximum_normalized_manifold_error_time = ...
+        Pr.maximum_normalized_manifold_error_time;
+end
 
 clear visibility_cleanup path_cleanup
-end
-
-function [maximum_error, stage] = ...
-    final_maximum_normalized_manifold_error(state)
-if ~isfield(state, "error_plots") || isempty(state.error_plots)
-    error("agrann:MissingManifoldError", ...
-        "The solver did not record normalized manifold-error data.");
-end
-final_error = state.error_plots(end);
-if ~isfield(final_error, "maximum_errors") || ...
-        isempty(final_error.maximum_errors)
-    error("agrann:MissingManifoldError", ...
-        "The final error-analysis stage did not record a maximum error.");
-end
-maximum_error = max(final_error.maximum_errors, [], "all");
-stage = string(final_error.stage);
 end
 
 function config = normalize_output_config(config, repo_root)

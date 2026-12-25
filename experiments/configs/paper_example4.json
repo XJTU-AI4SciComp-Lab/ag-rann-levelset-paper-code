@@ -3,6 +3,7 @@
   "final_time": 6.283185307179586,
   "mid_time": 3.141592653589793,
   "seed": 1,
+  "fit_threads": 4,
   "parameters": {},
   "sketching": {
     "sketched_row_count": 5000,
@@ -12,6 +13,7 @@
     "iterations": 10,
     "slice_grid_size": 90,
     "full_grid_size": 30,
+    "extraction_grid_size": 233,
     "evaluation_chunk_size": 1000
   },
   "stages": {

@@ -2,7 +2,7 @@ function [number, spacetime_points] = plot_results(Pr, mid_time, number)
 %PLOT_RESULTS Extract and draw the paper solution manifolds.
 
 iterations = Pr.zero_level_iterations;
-P0 = refine_intersection_3d(Pr, iterations);
+P0 = joint_level_points(Pr, []);
 spacetime_points = P0;
 P1 = refine_intersection_2d(0, Pr, iterations);
 P2 = refine_intersection_2d(mid_time, Pr, iterations);

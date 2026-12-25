@@ -13,6 +13,11 @@ Pr.activation_name = "gaussian";
 Pr.zero_level_iterations = config.zero_level.iterations;
 Pr.slice_grid_size = config.zero_level.slice_grid_size;
 Pr.full_grid_size = config.zero_level.full_grid_size;
+% The support radius is based on the original grid. Increasing the
+% extraction resolution only refines the search for the common zero set.
+if isfield(config.zero_level, "extraction_grid_size")
+    Pr.extraction_grid_size = config.zero_level.extraction_grid_size;
+end
 Pr.evaluation_chunk_size = config.zero_level.evaluation_chunk_size;
 T0 = config.mid_time;
 
@@ -50,8 +55,7 @@ number = 1;
 if config.output.generate_plots
     [number, numerical_points] = plot_results(Pr, T0, number);
 else
-    numerical_points = refine_intersection_3d( ...
-        Pr, Pr.zero_level_iterations);
+    numerical_points = joint_level_points(Pr, []);
 end
 Pr = record_error_plot( ...
     Pr, config, numerical_points, "normal");
@@ -84,8 +88,7 @@ Pr = record_solve_stage_time(Pr, "adaptive", toc(stage_timer));
 if config.output.generate_plots
     [~, numerical_points] = plot_results(Pr, T0, number);
 else
-    numerical_points = refine_intersection_3d( ...
-        Pr, Pr.zero_level_iterations);
+    numerical_points = joint_level_points(Pr, []);
 end
 Pr = record_error_plot( ...
     Pr, config, numerical_points, "adaptive");
@@ -176,8 +179,9 @@ end
 
 function Pr = record_error_plot( ...
     Pr, config, numerical_points, stage)
-error_plot = analyze_spacetime_error( ...
-    Pr, numerical_points, config.error_plot, stage);
+error_config = config.error_plot;
+error_config.generate_plots = config.output.generate_plots;
+error_plot = analyze_spacetime_error(Pr, numerical_points, error_config, stage);
 if ~isfield(Pr, "error_plots")
     Pr.error_plots = error_plot;
 else

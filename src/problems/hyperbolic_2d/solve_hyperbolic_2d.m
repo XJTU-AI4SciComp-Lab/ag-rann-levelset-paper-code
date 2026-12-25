@@ -236,7 +236,7 @@ end
 end
 
 function Pr = compute_growth_solution(Pr, config)
-%COMPUTE_GROWTH_SOLUTION Execute the formerly comment-controlled growth path.
+%COMPUTE_GROWTH_SOLUTION Add localized features at high-residual points.
 
 growth = config.growth;
 iterations = growth.zero_level_iterations;
@@ -258,7 +258,6 @@ frequency_axes = { ...
     select_anisotropic_frequency_bound_nd( ...
         frequency_axes, frequency_residual, ...
         @hyperbolic_2d_operator_coefficients, "residual", "none");
-grad_random = Pr.r2;
 
 P = find_zero_level_set_3d(Pr, iterations);
 m2 = neurons(1);
@@ -282,7 +281,7 @@ GD1.atv0 = @(x) diff1_atv0(x);
 GV.W1 = Pr.W;
 GV.b1 = Pr.b;
 
-GV.H02 = sample_anisotropic_weights(grad_random, m2);
+GV.H02 = sample_anisotropic_weights(Pr.r2, m2);
 H2 = sqrt(sum(GV.H02 .^ 2, 1));
 GV.Xerr2 = err_pt';
 GV.W2 = Pr.Ur * H2;
@@ -298,7 +297,7 @@ Pr = record_solve_stage_time( ...
 
 PHI1 = @(x) Pr.atv(x * Pr.W + Pr.b);
 PHI2 = @(x) [PHI1(x), PHI20(x)];
-raw_predictor2 = @(x) PHI2(x) * Pr.Ur;
+raw_predictor2 = @(x) evaluate_growth(x, GV, Pr.Ur, 2);
 predictor = @(x) evaluate_function_in_chunks( ...
     raw_predictor2, x, Pr.evaluation_chunk_size);
 Pr = plot_growth_snapshots(Pr, predictor);
@@ -320,7 +319,9 @@ err_pt = P(order(end - m3 + 1:end), :);
 stage_timer = tic;
 GV.atv3 = @(x) Pr.atv(x);
 GD1.atv3 = @(x) Pr.diff1_atv(x);
-GV.H03 = sample_anisotropic_weights(grad_random, m3);
+% Both growth steps use the frequency bound estimated after adaptation.
+Pr.r3 = Pr.r2;
+GV.H03 = sample_anisotropic_weights(Pr.r3, m3);
 H3 = sqrt(sum(GV.H03 .^ 2, 1));
 GV.Xerr3 = err_pt';
 GV.W3 = Pr.Ur * H3;
@@ -333,13 +334,30 @@ Pr = record_sketching_info(Pr, sketch_info, "growth_3_layers");
 Pr = record_solve_stage_time( ...
     Pr, "growth_3_layers", toc(stage_timer));
 
-PHI3 = @(x) [PHI2(x), PHI30(x)];
-raw_predictor3 = @(x) PHI3(x) * Pr.Ur;
+raw_predictor3 = @(x) evaluate_growth(x, GV, Pr.Ur, 3);
 predictor = @(x) evaluate_function_in_chunks( ...
     raw_predictor3, x, Pr.evaluation_chunk_size);
 Pr = plot_growth_snapshots(Pr, predictor);
 Pr = record_error_plot( ...
     Pr, config, predictor, "growth_3_layers");
+end
+
+function values = evaluate_growth(points, network, coefficients, layers)
+% Reuse the preceding feature columns for all subsequent layers.
+features = network.atv1(points * network.W1 + network.b1);
+for layer = 2:layers
+    centers = network.("Xerr" + layer);
+    scales = network.("H0" + layer);
+    gate = network.atv0(scales(1, :) .* (points(:, 1) - centers(1, :)));
+    for axis = 2:size(points, 2)
+        delta = points(:, axis) - centers(axis, :);
+        gate = gate .* network.atv0(scales(axis, :) .* delta);
+    end
+    activation = network.("atv" + layer);
+    inputs = features * network.("W" + layer) + network.("b" + layer);
+    features = [features, gate .* activation(inputs)]; %#ok<AGROW>
+end
+values = features * coefficients;
 end
 
 function Pr = plot_growth_snapshots(Pr, predictor)

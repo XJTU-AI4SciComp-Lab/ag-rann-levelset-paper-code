@@ -19,7 +19,7 @@ license: BSD-3-Clause
 version: 1.0.0
 preferred-citation:
   type: article
-  title: "Adaptive-Growth Randomized Neural Networks for Level-Set Computation of Multivalued Nonlinear First-Order PDEs with Hyperbolic Characteristics"
+  title: "Adaptive-Growth Randomized Neural Networks for Level-Set Computation of Multivalued Solutions to Nonlinear First-Order PDEs with Hyperbolic Characteristics"
   authors:
     - family-names: Dang
       given-names: Haoning

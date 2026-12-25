@@ -3,6 +3,7 @@
   "final_time": 3.141592653589793,
   "coefficient": 0,
   "seed": 1,
+  "fit_threads": 8,
   "parameters": {},
   "sketching": {
     "sketched_row_count": 10000,
@@ -23,7 +24,8 @@
   "error_plot": {
     "time_samples": 51,
     "spatial_samples": 51,
-    "level_samples": 101,
+    "level_samples": 801,
+    "numerical_level_samples": 801,
     "evaluation_chunk_size": 5000
   },
   "output": {

@@ -3,10 +3,10 @@ function Pr = exact_solution(Pr)
 Pr.u01 = @(x) 0.45 * cos(pi * x(:, 1)) .* (sin(pi * x(:, 2)) - 1);
 Pr.u02 = @(x) 0.45 * cos(pi * x(:, 2)) .* (sin(pi * x(:, 1)) - 1);
 
-Pr.r_x1 = -1.2; 
-Pr.r_x2 = 1.2; 
-Pr.r_p1 = -1.2; 
-Pr.r_p2 = 1.2; 
+Pr.r_x1 = -1.2;
+Pr.r_x2 = 1.2;
+Pr.r_p1 = -1.2;
+Pr.r_p2 = 1.2;
 Pr.D = [0 Pr.T -1 1 -1 1 -1 1 -1 1];
 
 Pr.ex = (Pr.r_x1 + Pr.r_x2) / 2;
@@ -20,8 +20,9 @@ p_half_widths = [ ...
 Pr.vx = mean(x_half_widths);
 Pr.vp = mean(p_half_widths);
 
-% Example 5 currently uses a three-cell adaptive tube.
-Pr.tube_grid_cells = 3;
+if ~isfield(Pr, "tube_grid_cells")
+    Pr.tube_grid_cells = 3;
+end
 grid_denominator = Pr.nlf - 1;
 hx = (Pr.r_x2 - Pr.r_x1) / grid_denominator;
 hp = (Pr.r_p2 - Pr.r_p1) / grid_denominator;

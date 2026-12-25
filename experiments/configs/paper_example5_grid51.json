@@ -1,0 +1,40 @@
+{
+  "final_time": 1,
+  "seed": 1,
+  "parameters": {},
+  "sketching": {
+    "sketched_row_count": 40000,
+    "source_rows_per_sketched_row": 16
+  },
+  "zero_level": {
+    "grid_size": 40,
+    "iterations": 23,
+    "evaluation_chunk_size": 1000,
+    "extraction_grid_size": 157
+  },
+  "stages": {
+    "adaptive": true
+  },
+  "error_plot": {
+    "time_samples": 21,
+    "spatial_samples": 51,
+    "level_samples": 101,
+    "evaluation_chunk_size": 5000
+  },
+  "output": {
+    "show_figures": false,
+    "save_figures": true,
+    "save_metadata": true,
+    "figure_format": "eps",
+    "figure_prefix": "example5_grid51",
+    "figure_dir": "figures/generated/example5_grid51",
+    "result_dir": "results/example5_grid51"
+  },
+  "fit_threads": 8,
+  "adaptive": {
+    "reference_size": 51,
+    "tube_grid_cells": 6,
+    "selection": "rejection",
+    "sketch_seed": 31415
+  }
+}

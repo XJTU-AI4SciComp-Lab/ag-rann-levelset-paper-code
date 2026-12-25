@@ -11,12 +11,12 @@ neural network approximation has the form
 where hidden parameters \(W_j,b_j\) are sampled and fixed. The coefficients
 \(u_j\) are obtained by a boundary-penalized linear least-squares solve.
 
-The workflow has three numerical stages:
+The numerical procedure has three stages.
 
-1. fit a coarse RaNN using normally distributed phase-space samples;
-2. retain collocation points in a tube around the approximate zero level set
-   and refit the same feature basis;
-3. where enabled, add localized growth features around large-residual points.
+1. Fit a coarse RaNN using normally distributed phase-space samples.
+2. Select collocation points in a tube around the approximate zero level
+   set and refit the same feature basis.
+3. Where enabled, add localized features at large-residual points.
 
 All paper experiments use the Gaussian activation
 \(\rho(x)=\exp(-x^2/2)\). Its derivatives are implemented analytically in
@@ -24,25 +24,23 @@ All paper experiments use the Gaussian activation
 
 The sampling distribution is determined from the center and half-width of
 the current computational region. Adaptive tubes use the approximate normal
-distance \(|V|/\|\nabla V\|\), with tolerances corresponding to three cells
-in the two-dimensional Examples 2 and 5, and six cells in the other
-examples.
+distance \(|V|/\|\nabla V\|\), with tolerances corresponding to six cells
+in Examples 1 and 3 and three cells in Examples 2, 4 and 5. The finer
+grid in Table 7 uses six cells.
 
 Every example searches independent RaNN frequency bounds in all of its
 augmented phase-space coordinates. The search combines target spectra,
 cached bound evaluations, doubling, and a Pareto-knee choice. Nonsmooth
-initial targets are smoothed only for frequency selection; the PDE solve
+initial targets are smoothed only for frequency selection. The PDE solve
 uses the original target.
 
 All five examples apply a sparse signed row sketch before each
-least-squares solve. The configurable sketch combines independently sampled
-source rows using coefficients \(+1/\sqrt{n_S}\) or
-\(-1/\sqrt{n_S}\). Multi-output systems share the same sketch for all right-hand
-sides. Sketch rows, including the growth-feature derivatives in Examples 1
-and 2, are evaluated on demand instead of first constructing the complete
-least-squares matrix. Network evaluations and zero-level refinement
-neighborhoods are likewise processed in bounded-memory chunks where
-applicable.
+least-squares solve. Each sketch row combines distinct source rows with
+independent signs and weights of magnitude \(1/\sqrt{n_S}\). Right-hand
+sides sharing a matrix use the same sketch. The solver assembles the
+reduced matrix directly in blocks, including growth-feature derivatives
+in Examples 1 and 2. The finer-grid experiment in Example 5 uses rejection
+sampling to draw sketch indices from the tube.
 
 Every solver family produces one-sided normalized manifold-error figures
 after the normal and adaptive stages. Enabled growth stages produce an

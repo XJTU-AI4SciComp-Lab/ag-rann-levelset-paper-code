@@ -3,6 +3,7 @@
   "final_time": 6.283185307179586,
   "mid_time": 3.141592653589793,
   "seed": 1,
+  "fit_threads": 8,
   "evaluation_chunk_size": 1000,
   "parameters": {},
   "sketching": {
@@ -19,6 +20,8 @@
     "time_samples": 51,
     "spatial_samples": 51,
     "level_samples": 101,
+    "refinements": 2,
+    "threads": 2,
     "evaluation_chunk_size": 5000
   },
   "output": {

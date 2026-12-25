@@ -44,6 +44,13 @@ fprintf(file_id, "maximum_normalized_manifold_error: %.12e\n", ...
     state.maximum_normalized_manifold_error);
 fprintf(file_id, "maximum_normalized_manifold_error_stage: %s\n", ...
     char(state.maximum_normalized_manifold_error_stage));
+if isfield(state, "maximum_normalized_manifold_error_time")
+    fprintf(file_id, "maximum_normalized_manifold_error_time: %.15g\n", ...
+        state.maximum_normalized_manifold_error_time);
+end
+if isfield(state.timing, "selection_seconds")
+    fprintf(file_id, "selection_seconds: %.9f\n", state.timing.selection_seconds);
+end
 for index = 1:numel(state.timing.stages)
     entry = state.timing.stages(index);
     fprintf(file_id, "stage_%s_seconds: %.9f\n", ...
@@ -51,11 +58,50 @@ for index = 1:numel(state.timing.stages)
 end
 clear cleanup
 
+% Persist only scalar diagnostics, including all intermediate stages.
+metrics = struct;
+for index = 1:numel(state.error_plots)
+    entry = state.error_plots(index);
+    key = char(entry.stage);
+    values = entry.maximum_errors;
+    switch string(config.problem)
+        case "hyperbolic_2d"
+            values = values(end);
+        case "hj_gradient_2d"
+            values = values(end, :);
+    end
+    metrics.errors.(key) = max(values, [], "all");
+end
+metrics.final_error = state.maximum_normalized_manifold_error;
+metrics.final_stage = state.maximum_normalized_manifold_error_stage;
+if isfield(state, "maximum_normalized_manifold_error_time")
+    metrics.time = state.maximum_normalized_manifold_error_time;
+end
+for name = ["reference_count", "condition_numbers", "tested_candidates", ...
+        "solver_errors", "tube_grid_cells", "nlf"]
+    if isfield(state, name)
+        metrics.(name) = state.(name);
+    elseif isfield(entry, name)
+        metrics.(name) = entry.(name);
+    end
+end
+file_id = fopen(fullfile(result_dir, "metrics.json"), "w");
+assert(file_id >= 0, "Unable to open metrics.json");
+cleanup = onCleanup(@() fclose(file_id));
+fprintf(file_id, "%s\n", jsonencode(metrics, PrettyPrint=true));
+clear cleanup
+
 frequency_bounds = struct;
-for name = ["r1", "r2"]
+for name = ["r1", "r2", "r3"]
     field = char(name);
     if isfield(state, field)
         frequency_bounds.(field) = state.(field);
+        if isfield(state, "frequency_search") && ...
+                isfield(state.frequency_search, field) && ...
+                isfield(state.frequency_search.(field), "target_frequency")
+            frequency_bounds.([field '_target_frequency']) = ...
+                state.frequency_search.(field).target_frequency;
+        end
     end
 end
 if isfield(state, "r")

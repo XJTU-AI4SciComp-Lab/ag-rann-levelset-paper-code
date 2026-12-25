@@ -1,10 +1,14 @@
-# Results
+# Generated results
 
-Generated runs create one subdirectory per configuration containing:
+Each paper run creates its own directory.
 
-- `config_used.json`: the effective configuration;
-- `runtime.txt`: solve/wall-clock times and the final-stage
-  `maximum_normalized_manifold_error`.
+| File | Contents |
+|---|---|
+| `config_used.json` | Effective case, sampling and output configuration |
+| `metrics.json` | Stage errors, final stage, reference count, grid and tube settings, and applicable Example 5 diagnostics |
+| `frequency_bounds.json` | Selected ranges for each layer and available target frequencies |
+| `sketching.json` | Matrix dimensions and sketch statistics |
+| `runtime.txt` | Stage timings, total solve time, elapsed time and final error |
 
-Large solution arrays are not committed. Generated subdirectories are ignored
-by Git.
+The Eulerian solver keeps its own results directory next to its scripts.
+Generated directories are ignored by Git.

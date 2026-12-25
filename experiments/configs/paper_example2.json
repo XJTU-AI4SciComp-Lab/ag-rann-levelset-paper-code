@@ -2,6 +2,7 @@
   "case_id": 2,
   "final_time": 0.5,
   "seed": 1,
+  "fit_threads": 8,
   "evaluation_chunk_size": 1000,
   "parameters": {},
   "sketching": {
@@ -20,9 +21,10 @@
     "zero_level_iterations": 5
   },
   "error_plot": {
-    "time_samples": 21,
     "spatial_samples": 25,
-    "level_samples": 61,
+    "level_samples": 241,
+    "numerical_spatial_samples": 49,
+    "numerical_level_samples": 121,
     "evaluation_chunk_size": 5000
   },
   "output": {

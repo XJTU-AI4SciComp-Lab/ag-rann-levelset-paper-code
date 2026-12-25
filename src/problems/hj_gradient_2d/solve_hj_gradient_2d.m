@@ -16,7 +16,10 @@ Pr.zero_level_grid_size = config.zero_level.grid_size;
 Pr.zero_level_iterations = config.zero_level.iterations;
 Pr.evaluation_chunk_size = config.zero_level.evaluation_chunk_size;
 
-rng(config.seed);
+if isfield(config.zero_level, "extraction_grid_size")
+    Pr.extraction_grid_size = config.zero_level.extraction_grid_size;
+end
+rng(config.seed, "twister");
 
 Pr = exact_solution(Pr);
 Pr = apply_parameter_overrides(Pr, config.parameters);
@@ -25,8 +28,7 @@ Pr = activation(Pr);
 [Pr.r1, Pr.frequency_search.r1] = ...
     select_initial_frequency(Pr);
 Pr.r = Pr.r1;
-Pr = sample_points(Pr, "init", "unbounded");
-Pr = build_mesh(Pr);
+Pr = sample_points(Pr);
 plot_reference_snapshots(Pr, config.error_plot);
 
 stage_timer = tic;
@@ -43,104 +45,130 @@ Pr.b = -sum(Pr.b .* Pr.W, 1);
 Fb1 = -Pr.ptbp(:, 1) + Pr.u01(Pr.ptbx);
 Fb2 = -Pr.ptbp(:, 2) + Pr.u02(Pr.ptbx);
 
-[Pr.Ur, sketch_info] = solve_sketched_transport_system( ...
-    Pr, Pr.pti, Pr.ptip, Pr.ptb, [Fb1, Fb2]);
-Pr = record_sketching_stage(Pr, sketch_info, "normal");
-
+rhs = [Fb1, Fb2];
+rows = @(ids) initial_rows(Pr, ids, rhs);
+[A, F, info] = sketch(Pr, Pr.ni + Pr.nb, rows, 2, []);
+Pr.Ur = solve_least_squares(A, F);
+clear A F rows
+Pr = record_sketching_stage(Pr, info, "normal");
 Pr = record_solve_stage_time(Pr, "normal", toc(stage_timer));
 
-P1 = find_zero_level_set(0, Pr, Pr.zero_level_iterations);
-P2 = find_zero_level_set(Pr.T, Pr, Pr.zero_level_iterations);
-Pr = record_error_plot( ...
-    Pr, config, [P1; P2], "normal");
-
+% Preserve the next sketch draws independently of figure creation.
+adaptive_stream = rng;
+P1 = joint_level_points(Pr, 0);
+P2 = joint_level_points(Pr, Pr.T);
+Pr = record_error_plot(Pr, config, [P1; P2], "normal");
 if ~config.stages.adaptive
     return
 end
 
-query = [ ...
-    Pr.ttttt(:), Pr.xxxxx1(:), Pr.xxxxx2(:), ...
-    Pr.ppppp1(:), Pr.ppppp2(:)];
-Pr.V = evaluate_network(query, Pr.W, Pr.b, Pr.Ur, ...
-    Pr.atv, Pr.evaluation_chunk_size);
-Pr = sample_points(Pr, "zero", "unbounded");
-fprintf("number of points near zero level set: %d + %d %d + %d\n", ...
-    Pr.ni1, Pr.nb1, Pr.ni2, Pr.nb2);
+% Table 7 refines only the adaptive grid. The coarse fit and frequency
+% search above use exactly the same parameters as in Table 6.
+settings = struct("reference_size", Pr.nlf, "tube_grid_cells", 3, ...
+    "selection", "grid", "compare_solvers", false);
+if isfield(config, "adaptive")
+    settings = merge_structs(settings, config.adaptive);
+end
+Pr.nlf = settings.reference_size;
+Pr.tube_grid_cells = settings.tube_grid_cells;
+Pr = exact_solution(Pr);
+grid = build_mesh(Pr);
+coarse = Pr;
+rng(adaptive_stream);
+timer = tic;
+draws = {[], []};
+mask = [];
+switch string(settings.selection)
+    case "grid"
+        mask = tube_membership(grid, (1:grid.count)', coarse);
+        fprintf("Retained equations by component: %d, %d\n", sum(mask, 1));
+    case "rejection"
+        tested = zeros(1, 2);
+        for j = 1:2
+            [draws{j}, tested(j)] = rejection_sketch( ...
+                grid, coarse, settings.sketch_seed, j);
+        end
+        Pr.tested_candidates = sum(tested);
+        fprintf("Tested %d candidates in total.\n", Pr.tested_candidates);
+    otherwise
+        error("agrann:UnknownSelection", "Unknown adaptive selection method.");
+end
+Pr.timing.selection_seconds = toc(timer);
 
-stage_timer = tic;
-Fb1 = -Pr.ptbp1(:, 1) + Pr.u01(Pr.ptbx1);
-Fb2 = -Pr.ptbp2(:, 2) + Pr.u02(Pr.ptbx2);
+solve_seconds = 0;
+variants = struct;
+for j = 1:2
+    timer = tic;
+    if isempty(mask)
+        rows = @(ids) adaptive_rows(coarse, grid, ids, j);
+        count = grid.count;
+    else
+        retained = find(mask(:, j));
+        rows = @(ids) adaptive_rows(coarse, grid, retained(ids), j);
+        count = numel(retained);
+    end
+    [A, F, info] = sketch(coarse, count, rows, 1, draws{j});
+    Pr.Ur(:, j) = solve_least_squares(A, F);
+    solve_seconds = solve_seconds + toc(timer);
+    Pr = record_sketching_stage(Pr, info, "adaptive_gradient_" + j);
+    if settings.compare_solvers
+        [Pr.condition_numbers(j), fits] = compare_sketch_solvers( ...
+            A, F, settings.relative_cutoff);
+        for method = string(fieldnames(fits))'
+            variants.(method)(:, j) = fits.(method);
+        end
+        fprintf("Component %d: cond_2 = %.10g\n", j, Pr.condition_numbers(j));
+    end
+    clear A F
+end
+Pr = record_solve_stage_time(Pr, "adaptive", solve_seconds);
+P3 = find_zero_level_set(0, Pr, grid, coarse, mask);
+P4 = find_zero_level_set(Pr.T, Pr, grid, coarse, mask);
+Pr = record_error_plot(Pr, config, [P3; P4], "adaptive");
+Pr.reference_count = Pr.error_plots(end).reference_count;
 
-[solution_component, sketch_info] = solve_sketched_transport_system( ...
-    Pr, Pr.pti1, Pr.ptip1, Pr.ptb1, Fb1);
-Pr.Ur(:, 1) = solution_component;
-Pr = record_sketching_stage( ...
-    Pr, sketch_info, "adaptive_gradient_1");
-[solution_component, sketch_info] = solve_sketched_transport_system( ...
-    Pr, Pr.pti2, Pr.ptip2, Pr.ptb2, Fb2);
-Pr.Ur(:, 2) = solution_component;
-Pr = record_sketching_stage( ...
-    Pr, sketch_info, "adaptive_gradient_2");
-
-Pr = record_solve_stage_time(Pr, "adaptive", toc(stage_timer));
-
-P3 = find_zero_level_set(0, Pr, Pr.zero_level_iterations);
-P4 = find_zero_level_set(Pr.T, Pr, Pr.zero_level_iterations);
-Pr = record_error_plot( ...
-    Pr, config, [P3; P4], "adaptive");
+if settings.compare_solvers
+    Pr.solver_errors.QR = Pr.error_plots(end).maximum_errors(end, 1);
+    trial = Pr;
+    for method = string(fieldnames(variants))'
+        trial.Ur = variants.(method);
+        points = find_zero_level_set(Pr.T, trial, grid, coarse, mask);
+        data = analyze_spacetime_error(trial, points, config.error_plot, method, false);
+        Pr.solver_errors.(method) = data.maximum_errors(end, 1);
+        fprintf("%s: final Err_max = %.10g\n", method, Pr.solver_errors.(method));
+    end
+end
 end
 
-function Ai = transport_matrix(Pr, points, momentum)
-velocity = Pr.W(1, :) + momentum(:, 1) .* Pr.W(2, :) + ...
-    momentum(:, 2) .* Pr.W(3, :);
-Ai = velocity .* Pr.diff1_atv(points * Pr.W + Pr.b);
-end
-
-function [solution, diagnostics] = solve_sketched_transport_system( ...
-    Pr, interior_points, interior_momentum, ...
-    boundary_points, boundary_rhs)
-interior_count = size(interior_points, 1);
-boundary_count = size(boundary_points, 1);
-rhs_column_count = size(boundary_rhs, 2);
-row_evaluator = @(indices) augmented_transport_rows( ...
-    Pr, interior_points, interior_momentum, ...
-    boundary_points, boundary_rhs, indices);
-[matrix, rhs, diagnostics] = build_sketched_least_squares( ...
-    interior_count + boundary_count, Pr.m, row_evaluator, ...
+function [A, F, info] = sketch(Pr, count, rows, outputs, draws)
+[A, F, info] = build_sketched_least_squares(count, Pr.m, rows, ...
     Pr.sketching.sketched_row_count, ...
     Pr.sketching.source_rows_per_sketched_row, ...
-    min(1000, Pr.evaluation_chunk_size), rhs_column_count);
-solution = solve_least_squares(matrix, rhs);
+    min(1000, Pr.evaluation_chunk_size), outputs, draws);
 end
 
-function [matrix, rhs] = augmented_transport_rows( ...
-    Pr, interior_points, interior_momentum, ...
-    boundary_points, boundary_rhs, indices)
-interior_count = size(interior_points, 1);
-rhs_column_count = size(boundary_rhs, 2);
-matrix = zeros(numel(indices), Pr.m);
-rhs = zeros(numel(indices), rhs_column_count);
-chunk_size = min(1000, Pr.evaluation_chunk_size);
-
-interior_positions = find(indices <= interior_count);
-for first = 1:chunk_size:numel(interior_positions)
-    last = min(first + chunk_size - 1, numel(interior_positions));
-    positions = interior_positions(first:last);
-    source_rows = indices(positions);
-    matrix(positions, :) = transport_matrix( ...
-        Pr, interior_points(source_rows, :), ...
-        interior_momentum(source_rows, :));
+function [A, F] = initial_rows(Pr, ids, rhs)
+is_interior = ids <= Pr.ni;
+I = Pr.pti(ids(is_interior), :);
+boundary = ids(~is_interior) - Pr.ni;
+B = Pr.ptb(boundary, :);
+[A, F] = transport_rows(Pr, is_interior, I, B, rhs(boundary, :));
 end
 
-boundary_positions = find(indices > interior_count);
-for first = 1:chunk_size:numel(boundary_positions)
-    last = min(first + chunk_size - 1, numel(boundary_positions));
-    positions = boundary_positions(first:last);
-    source_rows = indices(positions) - interior_count;
-    matrix(positions, :) = -Pr.eta * Pr.atv( ...
-        boundary_points(source_rows, :) * Pr.W + Pr.b);
-    rhs(positions, :) = Pr.eta * boundary_rhs(source_rows, :);
+function [A, F] = adaptive_rows(Pr, grid, ids, component)
+[X, is_interior] = grid_rows(grid, ids);
+B = X(~is_interior, :);
+rhs = [Pr.u01(B(:, 2:3)), Pr.u02(B(:, 2:3))] - B(:, 4:5);
+[A, F] = transport_rows(Pr, is_interior, X(is_interior, :), B, rhs(:, component));
 end
+
+function [A, F] = transport_rows(Pr, is_interior, I, B, rhs)
+A = zeros(numel(is_interior), Pr.m);
+F = zeros(numel(is_interior), size(rhs, 2));
+velocity = Pr.W(1, :) + I(:, 4) .* Pr.W(2, :) + I(:, 5) .* Pr.W(3, :);
+A(is_interior, :) = velocity .* Pr.diff1_atv(I * Pr.W + Pr.b);
+A(~is_interior, :) = -Pr.eta * Pr.atv(B * Pr.W + Pr.b);
+F(~is_interior, :) = Pr.eta * rhs;
 end
 
 function plot_reference_snapshots(Pr, error_config)

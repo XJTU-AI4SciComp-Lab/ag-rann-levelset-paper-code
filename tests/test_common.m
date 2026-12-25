@@ -13,6 +13,44 @@ function teardownOnce(test_case)
 path(test_case.TestData.old_path);
 end
 
+function testTerminalManifoldErrorExample2(test_case)
+plots(1) = struct("stage", "normal", "times", [0 2], ...
+    "maximum_errors", [0.7 0.6]);
+plots(2) = struct("stage", "growth_3_layers", "times", [0 2], ...
+    "maximum_errors", [0.5 0.01]);
+state.error_plots = plots;
+state = summarize_manifold_error("hyperbolic_2d", state);
+verifyEqual(test_case, state.maximum_normalized_manifold_error, 0.01);
+verifyEqual(test_case, state.maximum_normalized_manifold_error_time, 2);
+verifyEqual(test_case, state.maximum_normalized_manifold_error_stage, "growth_3_layers");
+verifyEqual(test_case, state.error_plots, plots);
+end
+
+function testTerminalManifoldErrorExample5AndMetadata(test_case)
+% Use different component maxima so indexing the last element fails.
+plot_data = struct("stage", "adaptive", "times", [0 0.75], ...
+    "maximum_errors", [0.5 0.4; 0.02 0.01]);
+state.error_plots = plot_data;
+state = summarize_manifold_error('hj_gradient_2d', state);
+verifyEqual(test_case, state.maximum_normalized_manifold_error, 0.02);
+verifyEqual(test_case, state.maximum_normalized_manifold_error_time, 0.75);
+verifyEqual(test_case, state.error_plots, plot_data);
+
+folder = test_case.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+state.timing = struct("total_solve_seconds", 1, "stages", []);
+write_run_metadata(folder.Folder, struct("problem", "hj_gradient_2d"), state, 2);
+text = fileread(fullfile(folder.Folder, "runtime.txt"));
+verifyTrue(test_case, contains(text, "maximum_normalized_manifold_error: 2.000000000000e-02"));
+verifyTrue(test_case, contains(text, "maximum_normalized_manifold_error_time: 0.75"));
+end
+
+function testManifoldErrorSpacetimeUnchanged(test_case)
+state.error_plots = struct("stage", "adaptive", "maximum_errors", 0.04);
+state = summarize_manifold_error("hj_gradient_1d", state);
+verifyEqual(test_case, state.maximum_normalized_manifold_error, 0.04);
+verifyFalse(test_case, isfield(state, "maximum_normalized_manifold_error_time"));
+end
+
 function testGaussianActivation(test_case)
 Pr.activation_name = "gaussian";
 Pr = activation(Pr);
@@ -211,4 +249,103 @@ verifyEqual(test_case, diagnostics.retained_halo_face_count, 1);
 verifyEqual(test_case, diagnostics.ambiguous_halo_component_count, 0);
 verifySize(test_case, filtered.faces, [2, 3]);
 verifyEqual(test_case, filtered.vertices, surface_mesh.vertices);
+end
+
+
+function testTwoDirectionBisection(test_case)
+% At x=0.17 the surface is vertical, so an isolated p-sweep misses it.
+a = {0, [-1 0 1], [-1 0 1]};
+phi = @(X) (X(:,2)-0.17).*(X(:,3)+0.23);
+[v,meta] = sample_refined_zero_set(phi,a,4,[3 2],23);
+verifyEqual(test_case,meta.grid_size,[1 5 5]);
+verifyEqual(test_case,meta.brackets,[5 5]);
+verifySize(test_case,v,[10 3]);
+verifyLessThan(test_case,max(abs(phi(v))),1e-7);
+verifyEqual(test_case,v,sample_refined_zero_set(phi,a,1000,[3 2],23));
+end
+
+function testExactVerticesAndBothSpatialAxes(test_case)
+a = {1, [-1 1], [-1 1], [-1 1]};
+phi = @(X) X(:,2)+X(:,3);
+[v,meta] = sample_refined_zero_set(phi,a,10,[4 2 3],23);
+verifyEqual(test_case,meta.grid_size,[1 3 3 3]);
+verifySize(test_case,v,[9 4]);
+verifyEqual(test_case,unique(v,'rows','stable'),v);
+verifyEqual(test_case,phi(v),zeros(9,1));
+verifyEqual(test_case,v(:,1),ones(9,1));
+empty = sample_refined_zero_set(@(X) ones(size(X,1),1),a,8,[4 2 3],23);
+verifySize(test_case,empty,[0 4]);
+end
+
+function testJointBisectionBothPlanesAndSupport(test_case)
+% Linear graph with an analytic inverse for the second coordinate sweep.
+axes4 = repmat({linspace(-1,1,11)},1,4);
+bounds = repmat([-1 1],1,4);
+A = [0.3601 -0.1532;0.1641 0.5256];
+b = [0.072817 0.041867];
+phi = @(X) X(:,3:4)-X(:,1:2)*A-b;
+[v,info] = extract_joint_zero_bisection( ...
+    phi,axes4,[3 4;1 2],bounds,[],23);
+[a,c] = ndgrid(axes4{1},axes4{2});
+fixed = [a(:) c(:)];
+verifyEqual(test_case,info(1).accepted,size(fixed,1));
+% More than one small rectangle may contain the same oblique intersection.
+inverse = (fixed-b)/A;
+inside = all(abs(inverse)<=1,2);
+sweep = v(ismember(v(:,3:4),fixed,'rows'),:);
+verifyEqual(test_case,unique(sweep(:,3:4),'rows'),sortrows(fixed(inside,:)));
+verifyLessThan(test_case,max(abs(phi(v)),[],'all'),3e-8);
+reject = @(X) false(size(X,1),1);
+empty = extract_joint_zero_bisection(phi,axes4,[3 4;1 2],bounds,reject,23);
+verifySize(test_case,empty,[0 4]);
+end
+
+function testExample1IndependentLevelSamples(test_case)
+% A linear field p - x/2 has an exact shared zero at every reference x.
+folder = fullfile(fileparts(fileparts(mfilename("fullpath"))), ...
+    "src","problems","hyperbolic_1d");
+old_path = path;
+reset_path = onCleanup(@() path(old_path)); %#ok<NASGU>
+addpath(folder,"-begin");
+old_vis = get(groot,'defaultFigureVisible');
+reset_vis = onCleanup(@() set(groot,'defaultFigureVisible',old_vis)); %#ok<NASGU>
+set(groot,'defaultFigureVisible','off');
+pr = struct('T',1,'D',[-1 1 -1 1 0 1],'i',1,'u0',@(x) x/2);
+cfg = struct('time_samples',3,'spatial_samples',7,'level_samples',19, ...
+    'numerical_level_samples',33,'evaluation_chunk_size',40);
+phi = @(v) v(:,3)-(v(:,2)-v(:,1).*v(:,3))/2;
+out = analyze_spacetime_error(pr,phi,cfg,'adaptive');
+fig = gcf;
+close_fig = onCleanup(@() close(fig)); %#ok<NASGU>
+verifyLessThan(test_case,out.maximum_errors,1e-8);
+q = findall(fig,'Type','scatter');
+verifyEqual(test_case,numel(q.XData),21);
+cfg.numerical_level_samples = 32;
+verifyError(test_case,@() analyze_spacetime_error(pr,phi,cfg,'adaptive'), ...
+    'agrann:InvalidNumericalLevelSamples');
+end
+
+function testPrescribedSketch(test_case)
+A = reshape(1:18,6,3);
+b = (11:16)';
+draws.indices = [1 4; 2 6; 5 1];
+draws.signs = [1 -1; -1 -1; -1 1];
+get_rows = @(ids) select_test_rows(A, b, ids);
+state = rng;
+[M, v] = build_sketched_least_squares(6,3,get_rows,3,2,2,1,draws);
+verifyEqual(test_case, rng, state);
+S = [1 0 0 -1 0 0; 0 -1 0 0 0 -1; 1 0 0 0 -1 0] / sqrt(2);
+verifyEqual(test_case, [M v], S*[A b], 'AbsTol', 1e-13);
+draws.indices(1,2) = 1;
+verifyError(test_case, @() build_sketched_least_squares( ...
+    6,3,get_rows,3,2,2,1,draws), 'agrann:InvalidSketchDraws');
+end
+
+function testNestedRefinementDoesNotChangeTimeSamples(test_case)
+axes = {0:0.5:1, -1:1, -1:0.5:1};
+fn = @(x) x(:,3) - x(:,2).^2;
+[pts, info] = sample_refined_zero_set(fn, axes, 37, [3 2], 23, 2);
+verifyEqual(test_case, info.grid_size, [3 9 17]);
+verifyEqual(test_case, unique(pts(:,1)), axes{1}');
+verifyLessThan(test_case, max(abs(fn(pts))), 1e-7);
 end
